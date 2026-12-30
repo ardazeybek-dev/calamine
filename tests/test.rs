@@ -2888,6 +2888,31 @@ fn test_ods_sheets_metadata() {
 }
 
 #[test]
+fn test_xls_formula_spaces() {
+    // Test that spaces and line breaks in formulas are read at the position
+    // where Excel shows them.
+    let mut workbook: Xls<_> = wb("formula_spaces.xls");
+    let formulas = workbook.worksheet_formula("Sheet1").unwrap();
+    let formulas: Vec<_> = formulas.used_cells().map(|(_, _, f)| f.as_str()).collect();
+
+    assert_eq!(
+        formulas,
+        [
+            " A1 + B1",
+            "A1*  ( B1-1 )",
+            "SUM( A1, B1 )",
+            "PI( )*2",
+            "- A1",
+            " \"x\" & \"y\"",
+            "IF(A1>1,\n  A1,\n  B1\n)",
+            "A1 %+\n\nB1",
+            "A1*\n (B1)",
+            "A1+B1",
+        ]
+    );
+}
+
+#[test]
 fn test_all_macro_sheets() {
     // Test that Excel 4.0 macro sheets and international macro sheets are read
     // as macro sheets, along with their cells and formulas. The files are the

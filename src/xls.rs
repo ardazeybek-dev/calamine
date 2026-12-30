@@ -2071,9 +2071,16 @@ fn parse_formula(
         });
     };
     rgce = tokens;
+    // The white space of the PtgAttrSpace tokens read since the last token, before
+    // the next token and before its closing parenthesis.
+    let mut space_before = String::new();
+    let mut space_before_close = String::new();
     while !rgce.is_empty() {
         let ptg = rgce[0];
         rgce = &rgce[1..];
+        // The position of a binary or percent operator. All other tokens start
+        // at the top of the stack.
+        let mut operator_start = None;
         match ptg {
             0x3a | 0x5a | 0x7a => {
                 // PtgRef3d
@@ -2167,8 +2174,8 @@ fn parse_formula(
                     0x11 => ":",
                     _ => unreachable!(),
                 };
-                let e2 = formula.split_off(e2);
-                write!(&mut formula, "{op}{e2}").unwrap();
+                operator_start = Some(e2);
+                formula.insert_str(e2, op);
             }
             0x12 => {
                 let e = stack.last().ok_or(XlsError::StackLen)?;
@@ -2179,6 +2186,7 @@ fn parse_formula(
                 formula.insert(*e, '-');
             }
             0x14 => {
+                operator_start = Some(formula.len());
                 formula.push('%');
             }
             0x15 => {
@@ -2226,6 +2234,7 @@ fn parse_formula(
             0x18 => {
                 check_token_len("PtgExtended", rgce, 5)?;
                 rgce = &rgce[5..];
+                continue;
             }
             0x19 => {
                 check_token_len("PtgAttr", rgce, 1)?;
@@ -2235,6 +2244,7 @@ fn parse_formula(
                     0x01 | 0x02 | 0x08 | 0x20 | 0x21 => {
                         check_token_len("PtgAttr", rgce, 2)?;
                         rgce = &rgce[2..];
+                        continue;
                     }
                     0x04 => {
                         // PtgAttrChoose
@@ -2242,6 +2252,7 @@ fn parse_formula(
                         let n = read_u16(&rgce[..2]) as usize + 1;
                         check_token_len("PtgAttrChoose", &rgce[2..], 2 * n)?;
                         rgce = &rgce[2 + 2 * n..]; // ignore
+                        continue;
                     }
                     0x10 => {
                         check_token_len("PtgAttr", rgce, 2)?;
@@ -2251,24 +2262,24 @@ fn parse_formula(
                         write!(&mut formula, "SUM({e})").unwrap();
                     }
                     0x40 | 0x41 => {
-                        // PtgAttrSpace
+                        // PtgAttrSpace applies to the token that follows it.
                         check_token_len("PtgAttrSpace", rgce, 2)?;
-                        let e = *stack.last().ok_or(XlsError::StackLen)?;
-                        let space = match rgce[0] {
-                            0x00 | 0x02 | 0x04 | 0x06 => ' ',
-                            0x01 | 0x03 | 0x05 => '\r',
+                        // Line breaks come before spaces, in either token order.
+                        let count = rgce[1].into();
+                        match rgce[0] {
+                            0x00 | 0x02 | 0x06 => space_before.push_str(&" ".repeat(count)),
+                            0x01 | 0x03 => space_before.insert_str(0, &"\n".repeat(count)),
+                            0x04 => space_before_close.push_str(&" ".repeat(count)),
+                            0x05 => space_before_close.insert_str(0, &"\n".repeat(count)),
                             val => {
                                 return Err(XlsError::Unrecognized {
                                     typ: "PtgAttrSpaceType",
                                     val,
                                 });
                             }
-                        };
-                        let cch = rgce[1];
-                        for _ in 0..cch {
-                            formula.insert(e, space);
                         }
                         rgce = &rgce[2..];
+                        continue;
                     }
                     e => return Err(XlsError::Etpg(e)),
                 }
@@ -2484,6 +2495,7 @@ fn parse_formula(
                 let cce = read_u16(&rgce[len - 2..len]) as usize;
                 rgce = &rgce[len..];
                 check_token_len("PtgMem subexpression", rgce, cce)?;
+                continue;
             }
             0x39 | 0x59 => {
                 // PtgNameX
@@ -2498,6 +2510,22 @@ fn parse_formula(
                     val: ptg,
                 });
             }
+        }
+
+        if !space_before_close.is_empty() {
+            // Only a function call or a pair of parentheses has these.
+            if formula.ends_with(')') {
+                formula.insert_str(formula.len() - 1, &space_before_close);
+            }
+            space_before_close.clear();
+        }
+        if !space_before.is_empty() {
+            let start = match operator_start {
+                Some(start) => start,
+                None => *stack.last().ok_or(XlsError::StackLen)?,
+            };
+            formula.insert_str(start, &space_before);
+            space_before.clear();
         }
     }
     if stack.len() == 1 {
