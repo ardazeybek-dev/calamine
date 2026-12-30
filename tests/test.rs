@@ -2888,6 +2888,18 @@ fn test_ods_sheets_metadata() {
 }
 
 #[test]
+fn test_xlsx_visual_basic_module_sheet() {
+    // Test that a workbook with a Visual Basic module sheet can be opened.
+    // Excel lists these sheets with an empty relationship id.
+    let mut workbook: Xlsx<_> = wb("module_sheet.xlsm");
+
+    assert_eq!(workbook.sheet_names(), vec!["Data"]);
+
+    let range = workbook.worksheet_range("Data").unwrap();
+    range_eq!(range, [[String("abc".to_string()), Float(2.)]]);
+}
+
+#[test]
 fn test_all_macro_sheets() {
     // Test that Excel 4.0 macro sheets and international macro sheets are read
     // as macro sheets, along with their cells and formulas. The files are the

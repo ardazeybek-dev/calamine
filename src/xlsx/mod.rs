@@ -671,6 +671,11 @@ impl<RS: Read + Seek> Xlsx<RS> {
                             _ => {}
                         }
                     }
+                    // Excel writes an empty id for Visual Basic module sheets. They
+                    // don't have a part in the package.
+                    if rel_id.is_empty() {
+                        continue;
+                    }
                     let (r, rel_type) = relationships
                         .get(rel_id)
                         .ok_or(XlsxError::RelationshipNotFound)?;
