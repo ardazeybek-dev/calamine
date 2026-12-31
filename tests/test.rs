@@ -2900,6 +2900,36 @@ fn test_xlsx_visual_basic_module_sheet() {
 }
 
 #[test]
+fn test_xls_worksheets_in_workbook_order() {
+    // Test that worksheets() returns the sheets of an xls file in the order of
+    // the workbook, like sheet_names(), and not sorted by name.
+    let mut workbook: Xls<_> = wb("any_sheets.xls");
+
+    let worksheets = workbook.worksheets();
+    let names: Vec<&str> = worksheets.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["Visible", "Hidden", "VeryHidden", "Chart"]);
+
+    for (name, range) in &worksheets {
+        assert_eq!(range, &workbook.worksheet_range(name).unwrap());
+    }
+}
+
+#[test]
+fn test_ods_worksheets_in_workbook_order() {
+    // Test that worksheets() returns the sheets of an ods file in the order of
+    // the workbook, like sheet_names(), and not sorted by name.
+    let mut workbook: Ods<_> = wb("any_sheets.ods");
+
+    let worksheets = workbook.worksheets();
+    let names: Vec<&str> = worksheets.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["Visible", "Hidden", "VeryHidden", "Chart"]);
+
+    for (name, range) in &worksheets {
+        assert_eq!(range, &workbook.worksheet_range(name).unwrap());
+    }
+}
+
+#[test]
 fn test_all_macro_sheets() {
     // Test that Excel 4.0 macro sheets and international macro sheets are read
     // as macro sheets, along with their cells and formulas. The files are the
@@ -6659,6 +6689,28 @@ fn test_all_range_set_value_below_last_row() {
         range.rows().next_back(),
         Some(&[Data::Int(42), Data::Empty][..])
     );
+}
+
+#[test]
+fn test_all_range_set_value_on_empty_range() {
+    // Test that setting the first value of an empty range expands it to a
+    // one-cell range at that position. See issue #917.
+    let mut range = Range::<Data>::empty();
+    range.set_value((0, 0), Data::Int(1));
+
+    assert_eq!(range.start(), Some((0, 0)));
+    assert_eq!(range.end(), Some((0, 0)));
+    assert_eq!(range.get_size(), (1, 1));
+    assert_eq!(range.get_value((0, 0)), Some(&Data::Int(1)));
+
+    let mut range = Range::<Data>::empty();
+    range.set_value((2, 3), Data::Int(42));
+
+    assert_eq!(range.start(), Some((2, 3)));
+    assert_eq!(range.end(), Some((2, 3)));
+    assert_eq!(range.get_size(), (1, 1));
+    assert_eq!(range.get_value((2, 3)), Some(&Data::Int(42)));
+    assert_eq!(range.get_value((0, 0)), None);
 }
 
 #[test]
